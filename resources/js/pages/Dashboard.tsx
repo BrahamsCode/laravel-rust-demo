@@ -20,13 +20,21 @@ interface Stats {
 }
 
 const columns: { status: Status; label: string; color: string }[] = [
-    { status: 'received', label: 'Recibido', color: 'bg-sky-500' },
-    { status: 'preparing', label: 'Preparando', color: 'bg-amber-500' },
-    { status: 'ready', label: 'Listo', color: 'bg-emerald-500' },
+    { status: 'received', label: 'Recibido', color: 'bg-sky-400' },
+    { status: 'preparing', label: 'Preparando', color: 'bg-amber-400' },
+    { status: 'ready', label: 'Listo', color: 'bg-emerald-400' },
     { status: 'delivered', label: 'Entregado', color: 'bg-zinc-400' },
 ];
 
+// Etapas que todavía requieren trabajo en cocina
+const activeColumns = columns.filter((column) => column.status !== 'delivered');
+
 const kinds = ['delivery', 'takeout', 'dine-in'];
+
+// Solo cambia el texto visible; los valores de la API siguen igual
+const kindLabels: Record<string, string> = { delivery: 'Delivery', takeout: 'Para llevar', 'dine-in': 'En local' };
+
+const numberFormat = new Intl.NumberFormat('es-PE');
 
 export default function Dashboard() {
     const [stats, setStats] = useState<Stats | null>(null);
@@ -37,10 +45,7 @@ export default function Dashboard() {
 
     const refresh = useCallback(async () => {
         const startedAt = performance.now();
-        const [statsResponse, ordersResponse] = await Promise.all([
-            fetch('/api/orders/stats'),
-            fetch('/api/orders'),
-        ]);
+        const [statsResponse, ordersResponse] = await Promise.all([fetch('/api/orders/stats'), fetch('/api/orders')]);
         const nextStats: Stats = await statsResponse.json();
         const nextOrders: Order[] = await ordersResponse.json();
         const now = performance.now();
@@ -87,14 +92,14 @@ export default function Dashboard() {
         await refresh();
     }
 
+    const active = activeColumns.reduce((sum, column) => sum + (stats?.[column.status] ?? 0), 0);
+
     return (
-        <div className="min-h-screen bg-zinc-950 p-6 text-zinc-100">
-            <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div className="min-h-screen bg-[#141415] text-[#ededed]">
+            <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/8 px-8 py-4">
                 <div>
-                    <h1 className="text-2xl font-semibold">Order Flow Engine</h1>
-                    <p className="text-sm text-zinc-400">
-                        Laravel for Rust · workflows duraderos · SQLite · un solo binario
-                    </p>
+                    <h1 className="text-lg font-medium">Order Flow Engine</h1>
+                    <p className="text-sm text-[#a1a1a6]">Pedidos en vivo, de la caja a la entrega</p>
                 </div>
 
                 <div className="flex gap-2">
@@ -102,7 +107,11 @@ export default function Dashboard() {
                         <button
                             key={count}
                             onClick={() => void createOrders(count)}
-                            className="rounded-md bg-emerald-600 px-3 py-2 text-sm font-medium transition hover:bg-emerald-500"
+                            className={`h-9 rounded-lg px-4 text-sm font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 ${
+                                count === 1
+                                    ? 'bg-[#f4efe4] text-[#1f1b16] hover:bg-white'
+                                    : 'border border-white/8 bg-[#232325] hover:bg-[#2b2b2e]'
+                            }`}
                         >
                             +{count} {count === 1 ? 'pedido' : 'pedidos'}
                         </button>
@@ -110,53 +119,117 @@ export default function Dashboard() {
                 </div>
             </header>
 
-            <section className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-                <Metric label="Pedidos totales" value={stats?.total ?? 0} />
-                <Metric label="Pedidos / segundo" value={perSecond.toFixed(1)} />
-                <Metric label="Latencia API (stats + lista)" value={`${latencyMs.toFixed(0)} ms`} />
-                <Metric label="En proceso" value={(stats?.preparing ?? 0) + (stats?.ready ?? 0)} />
-            </section>
+            <main className="mx-auto max-w-[1600px] p-8">
+                <section className="mb-8 grid gap-4 lg:grid-cols-[2fr_1fr]">
+                    <div className="rounded-2xl border border-white/8 bg-[#19191b] p-6">
+                        <div className="flex items-baseline gap-3">
+                            <span className="text-7xl leading-none font-medium tabular-nums">
+                                {numberFormat.format(active)}
+                            </span>
+                            <span className="text-[#a1a1a6]">
+                                {active === 1 ? 'pedido en curso' : 'pedidos en curso'}
+                            </span>
+                        </div>
 
-            <section className="grid gap-4 md:grid-cols-4">
-                {columns.map((column) => {
-                    const items = orders.filter((order) => order.status === column.status);
+                        <div className="mt-6 flex h-3 gap-1 overflow-hidden rounded-full bg-[#232325]">
+                            {activeColumns.map((column) => (
+                                <div
+                                    key={column.status}
+                                    className={column.color}
+                                    style={{ flexGrow: stats?.[column.status] ?? 0 }}
+                                />
+                            ))}
+                        </div>
 
-                    return (
-                        <div key={column.status} className="rounded-lg bg-zinc-900 p-3">
-                            <div className="mb-3 flex items-center justify-between">
-                                <span className="flex items-center gap-2 text-sm font-medium">
+                        <div className="mt-4 flex flex-wrap gap-6 text-sm">
+                            {activeColumns.map((column) => (
+                                <span key={column.status} className="flex items-center gap-2 text-[#a1a1a6]">
                                     <span className={`size-2 rounded-full ${column.color}`} />
                                     {column.label}
+                                    <span className="text-[#ededed] tabular-nums">
+                                        {numberFormat.format(stats?.[column.status] ?? 0)}
+                                    </span>
                                 </span>
-                                <span className="text-sm text-zinc-400">{stats?.[column.status] ?? 0}</span>
-                            </div>
-
-                            <ul className="space-y-2">
-                                {items.slice(0, 8).map((order) => (
-                                    <li key={order.id} className="rounded-md bg-zinc-800 p-2 text-sm">
-                                        <div className="flex justify-between">
-                                            <span className="font-medium">#{order.number}</span>
-                                            <span className="text-zinc-400">{order.items_count} items</span>
-                                        </div>
-                                        <div className="text-xs text-zinc-400">
-                                            {order.customer} · {order.kind}
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
+                            ))}
                         </div>
-                    );
-                })}
-            </section>
+                    </div>
+
+                    <dl className="divide-y divide-white/8 rounded-2xl border border-white/8 bg-[#19191b] px-6">
+                        <Metric label="Pedidos totales" value={numberFormat.format(stats?.total ?? 0)} />
+                        <Metric label="Pedidos por segundo" value={perSecond.toFixed(1)} />
+                        <Metric label="Latencia de la API" value={`${latencyMs.toFixed(0)} ms`} />
+                    </dl>
+                </section>
+
+                <section className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    {columns.map((column) => {
+                        const items = orders.filter((order) => order.status === column.status);
+                        const done = column.status === 'delivered';
+
+                        return (
+                            <div key={column.status}>
+                                <div className="mb-3 flex items-center justify-between border-b border-white/8 pb-3">
+                                    <h2 className="flex items-center gap-2 text-sm font-medium">
+                                        <span className={`size-2 rounded-full ${column.color}`} />
+                                        {column.label}
+                                    </h2>
+                                    <span className="font-mono text-sm text-[#a1a1a6] tabular-nums">
+                                        {numberFormat.format(stats?.[column.status] ?? 0)}
+                                    </span>
+                                </div>
+
+                                {items.length === 0 && (
+                                    <p className="rounded-lg border border-dashed border-white/10 p-4 text-sm text-[#a1a1a6]">
+                                        Sin pedidos en este estado
+                                    </p>
+                                )}
+
+                                <ul className="space-y-2">
+                                    {items.slice(0, 8).map((order) => (
+                                        <Ticket key={order.id} order={order} color={column.color} done={done} />
+                                    ))}
+                                </ul>
+                            </div>
+                        );
+                    })}
+                </section>
+            </main>
         </div>
     );
 }
 
-function Metric({ label, value }: { label: string; value: string | number }) {
+function Metric({ label, value }: { label: string; value: string }) {
     return (
-        <div className="rounded-lg bg-zinc-900 p-4">
-            <div className="text-xs uppercase tracking-wide text-zinc-400">{label}</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div>
+        <div className="flex items-center justify-between py-4">
+            <dt className="text-sm text-[#a1a1a6]">{label}</dt>
+            <dd className="font-mono text-2xl tabular-nums">{value}</dd>
         </div>
+    );
+}
+
+/** Comanda de cocina: papel para lo pendiente, apagada cuando ya se entregó. */
+function Ticket({ order, color, done }: { order: Order; color: string; done: boolean }) {
+    const muted = done ? 'text-[#a1a1a6]' : 'text-[#5e554a]';
+
+    return (
+        <li
+            className={`overflow-hidden rounded-lg text-sm ${done ? 'border border-white/8 bg-[#19191b]' : 'bg-[#f4efe4] text-[#1f1b16]'}`}
+        >
+            {!done && <div className={`h-1 ${color}`} />}
+            <div className="p-3">
+                <div className="flex justify-between gap-2">
+                    <span className="font-mono font-medium">#{order.number}</span>
+                    <span className={`tabular-nums ${muted}`}>{kindLabels[order.kind] ?? order.kind}</span>
+                </div>
+                <div
+                    className={`mt-2 flex justify-between gap-2 border-t border-dashed pt-2 text-xs ${muted} ${done ? 'border-white/10' : 'border-black/20'}`}
+                >
+                    <span>{order.customer}</span>
+                    <span className="tabular-nums">
+                        {order.items_count} {order.items_count === 1 ? 'producto' : 'productos'}
+                    </span>
+                </div>
+            </div>
+        </li>
     );
 }
